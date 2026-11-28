@@ -1,5 +1,6 @@
 import FarmMap from "./FarmMap";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "./services/api";
 import Plot from "react-plotly.js";
 import "./App.css";
 
@@ -143,16 +144,86 @@ function App() {
   const [selectedCrop, setSelectedCrop] = useState("All");
   const [selectedRisk, setSelectedRisk] = useState("All");
   const [selectedDisease, setSelectedDisease] = useState("Wheat Rust");
+    // Day 13: Backend API integration
+  const [apiSummary, setApiSummary] = useState(null);
+  const [apiLoading, setApiLoading] = useState(true);
+  const [apiError, setApiError] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadDashboardData = async () => {
+      try {
+        setApiLoading(true);
+        setApiError("");
+
+        const [health, summary] = await Promise.all([
+          api.health(),
+          api.dashboardSummary(),
+        ]);
+
+        if (isMounted) {
+          setApiSummary(summary);
+          console.log("Backend Health:", health);
+          console.log("Dashboard Summary:", summary);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setApiError(error.message);
+          console.error("Dashboard API Error:", error);
+        }
+      } finally {
+        if (isMounted) {
+          setApiLoading(false);
+        }
+      }
+    };
+
+    loadDashboardData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
   const [selectedTimelineIndex, setSelectedTimelineIndex] = useState(0);
 
   const navigation = ["Overview", "Crop Monitoring", "Analytics", "Disease Details", "Reports"];
 
-  const summaryCards = [
-    { title: "Total Farms", value: "128", change: "Demo farm records", icon: "🌾", color: "green" },
-    { title: "Healthy Crops", value: "86", change: "67.2% of monitored farms", icon: "🌱", color: "blue" },
-    { title: "At-Risk Areas", value: "24", change: "Requires further monitoring", icon: "⚠️", color: "orange" },
-    { title: "Average Crop Health", value: "78.5%", change: "Sample health indicator", icon: "📊", color: "purple" },
+    const summaryCards = [
+    {
+      title: "Total Farms",
+      value: apiLoading ? "Loading..." : apiSummary?.total_farms ?? "—",
+      change: "Backend farm summary",
+      icon: "🌾",
+      color: "green",
+    },
+    {
+      title: "Healthy Crops",
+      value: apiLoading ? "Loading..." : apiSummary?.healthy_crops ?? "—",
+      change: "Backend summary data",
+      icon: "🌱",
+      color: "blue",
+    },
+    {
+      title: "At-Risk Areas",
+      value: apiLoading ? "Loading..." : apiSummary?.at_risk_areas ?? "—",
+      change: "Backend summary data",
+      icon: "⚠️",
+      color: "orange",
+    },
+    {
+      title: "Average Crop Health",
+      value: apiLoading
+        ? "Loading..."
+        : apiSummary
+          ? `${apiSummary.average_crop_health}%`
+          : "—",
+      change: "Illustrative health indicator",
+      icon: "📊",
+      color: "purple",
+    },
   ];
+
 
   const filteredRecords = analyticsRecords.filter((record) => {
     const cropMatches = selectedCrop === "All" || record.crop === selectedCrop;
@@ -234,7 +305,10 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div><p className="breadcrumb">Workspace / {activePage}</p><h1>{activePage}</h1></div>
-          <div className="profile"><span className="online-dot"></span>Prototype · Sample Data</div>
+          <div className="profile">
+  <span className="online-dot"></span>
+  API Connected · Illustrative Data
+</div>
         </header>
 
         {activePage === "Overview" && (
@@ -263,7 +337,7 @@ function App() {
                 </div>
 
                 <span className="prototype-tag">
-                  Sample Data
+                  Backend Data
                 </span>
               </div>
 
@@ -288,6 +362,18 @@ function App() {
                 ))}
               </div>
             </section>
+                        {apiError && (
+              <p className="sample-note">
+                Backend connection error: {apiError}
+              </p>
+            )}
+
+            {apiSummary && (
+              <p className="sample-note">
+                Data Status: {apiSummary.data_status}.{" "}
+                {apiSummary.disclaimer}
+              </p>
+            )}
             <section className="overview-shortcuts">
               <div><span className="section-tag">EXPLORE WORKSPACE</span><h3>Go deeper into your farm intelligence</h3><p>Open a dedicated workspace for maps, analytics, disease reference and reports.</p></div>
               <div className="shortcut-actions">
@@ -853,9 +939,3 @@ function App() {
 }
 
 export default App;
-
-
-
-
-
-

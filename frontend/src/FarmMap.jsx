@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+
+import { useEffect, useMemo, useState } from "react";
+import { api } from "./services/api";
 import DeckGL from "@deck.gl/react";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
@@ -17,120 +19,364 @@ const INITIAL_VIEW_STATE = {
   bearing: 0,
 };
 
-const DARK_MAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+const DARK_MAP_STYLE =
+  "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
-const farmLocations = [
-  { name: "Farm Alpha", coordinates: [75.85, 30.90], risk: "Low", color: [34, 197, 94], intensity: 0.2 },
-  { name: "Farm Beta", coordinates: [75.92, 30.95], risk: "Moderate", color: [245, 158, 11], intensity: 0.6 },
-  { name: "Farm Gamma", coordinates: [75.78, 30.85], risk: "High", color: [239, 68, 68], intensity: 1 },
-];
+const riskColors = {
+  Low: [34, 197, 94],
+  Moderate: [245, 158, 11],
+  High: [239, 68, 68],
+};
 
 function FarmMap() {
+  // Map view and existing controls
   const [viewState, setViewState] = useState(INITIAL_VIEW_STATE);
-  const [visibleRisks, setVisibleRisks] = useState({ Low: true, Moderate: true, High: true });
+  const [visibleRisks, setVisibleRisks] = useState({
+    Low: true,
+    Moderate: true,
+    High: true,
+  });
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [selectedFarm, setSelectedFarm] = useState(null);
 
+  // Backend API states
+  const [farmLocations, setFarmLocations] = useState([]);
+  const [farmsLoading, setFarmsLoading] = useState(true);
+  const [farmsError, setFarmsError] = useState("");
+
+  // Load farm locations from backend API
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadFarms = async () => {
+      try {
+        setFarmsLoading(true);
+        setFarmsError("");
+
+        const response = await api.farms();
+
+        if (isMounted) {
+          const formattedFarms = (response.farms || []).map((farm) => ({
+            ...farm,
+            coordinates: [
+              Number(farm.longitude),
+              Number(farm.latitude),
+            ],
+            color: riskColors[farm.risk] || [150, 150, 150],
+            intensity: Number(farm.intensity ?? 0.5),
+          }));
+
+          setFarmLocations(formattedFarms);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setFarmsError(error.message);
+          console.error("Farm API Error:", error);
+        }
+      } finally {
+        if (isMounted) {
+          setFarmsLoading(false);
+        }
+      }
+    };
+
+    loadFarms();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Filter farms according to selected risk categories
   const visibleFarms = useMemo(
-    () => farmLocations.filter((farm) => visibleRisks[farm.risk]),
-    [visibleRisks]
+    () =>
+      farmLocations.filter((farm) => visibleRisks[farm.risk]),
+    [farmLocations, visibleRisks]
   );
 
+  // Risk filter controls
   const toggleRisk = (risk) => {
-    setVisibleRisks((previous) => ({ ...previous, [risk]: !previous[risk] }));
-    if (selectedFarm?.risk === risk) setSelectedFarm(null);
+    setVisibleRisks((previous) => ({
+      ...previous,
+      [risk]: !previous[risk],
+    }));
+
+    if (selectedFarm?.risk === risk) {
+      setSelectedFarm(null);
+    }
   };
 
+  // Deck.gl map layers
   const layers = useMemo(() => {
     const mapLayers = [];
+
     if (showHeatmap) {
-      mapLayers.push(new HeatmapLayer({
-        id: "farm-risk-heatmap",
+      mapLayers.push(
+        new HeatmapLayer({
+          id: "farm-risk-heatmap",
+          data: visibleFarms,
+          getPosition: (farm) => farm.coordinates,
+          getWeight: (farm) => farm.intensity,
+          radiusPixels: 65,
+          intensity: 1,
+          threshold: 0.03,
+          opacity: 0.45,
+        })
+      );
+    }
+
+    mapLayers.push(
+      new ScatterplotLayer({
+        id: "farm-markers",
         data: visibleFarms,
         getPosition: (farm) => farm.coordinates,
-        getWeight: (farm) => farm.intensity,
-        radiusPixels: 65,
-        intensity: 1,
-        threshold: 0.03,
-        opacity: 0.45,
-      }));
-    }
-    mapLayers.push(new ScatterplotLayer({
-      id: "farm-markers",
-      data: visibleFarms,
-      getPosition: (farm) => farm.coordinates,
-      getFillColor: (farm) => farm.color,
-      getRadius: 350,
-      radiusMinPixels: 9,
-      radiusMaxPixels: 20,
-      pickable: true,
-      stroked: true,
-      getLineColor: [235, 248, 239, 230],
-      lineWidthMinPixels: 2,
-    }));
+        getFillColor: (farm) => farm.color,
+        getRadius: 350,
+        radiusMinPixels: 9,
+        radiusMaxPixels: 20,
+        pickable: true,
+        stroked: true,
+        getLineColor: [235, 248, 239, 230],
+        lineWidthMinPixels: 2,
+      })
+    );
+
     return mapLayers;
   }, [visibleFarms, showHeatmap]);
 
-  const zoomIn = () => setViewState((previous) => ({ ...previous, zoom: Math.min(previous.zoom + 1, 18) }));
-  const zoomOut = () => setViewState((previous) => ({ ...previous, zoom: Math.max(previous.zoom - 1, 2) }));
-  const resetView = () => { setViewState({ ...INITIAL_VIEW_STATE }); setSelectedFarm(null); };
-  const handleMapClick = (info) => setSelectedFarm(info?.object || null);
+  // Zoom controls
+  const zoomIn = () =>
+    setViewState((previous) => ({
+      ...previous,
+      zoom: Math.min(previous.zoom + 1, 18),
+    }));
+
+  const zoomOut = () =>
+    setViewState((previous) => ({
+      ...previous,
+      zoom: Math.max(previous.zoom - 1, 2),
+    }));
+
+  const resetView = () => {
+    setViewState({ ...INITIAL_VIEW_STATE });
+    setSelectedFarm(null);
+  };
+
+  // Select farm marker
+  const handleMapClick = (info) => {
+    setSelectedFarm(info?.object || null);
+  };
 
   return (
     <div className="farm-map-widget">
+
+      {/* API loading and error messages */}
+      {farmsLoading && (
+        <p className="sample-data-warning">
+          Loading farm locations...
+        </p>
+      )}
+
+      {farmsError && (
+        <p className="sample-data-warning">
+          Farm API Error: {farmsError}
+        </p>
+      )}
+
+      {!farmsLoading && !farmsError && farmLocations.length === 0 && (
+        <p className="sample-data-warning">
+          No farm locations available from the backend.
+        </p>
+      )}
+
+      {/* Existing map layer controls */}
       <div className="map-layer-panel">
-        <div className="map-panel-heading"><strong>Map Layers</strong><span>Layer Controls</span></div>
-        <label className="map-layer-option"><input type="checkbox" checked={visibleRisks.Low} onChange={() => toggleRisk("Low")} /><span className="risk-dot low-dot"></span>Low Risk</label>
-        <label className="map-layer-option"><input type="checkbox" checked={visibleRisks.Moderate} onChange={() => toggleRisk("Moderate")} /><span className="risk-dot moderate-dot"></span>Moderate Risk</label>
-        <label className="map-layer-option"><input type="checkbox" checked={visibleRisks.High} onChange={() => toggleRisk("High")} /><span className="risk-dot high-dot"></span>High Risk</label>
+        <div className="map-panel-heading">
+          <strong>Map Layers</strong>
+          <span>Layer Controls</span>
+        </div>
+
+        <label className="map-layer-option">
+          <input
+            type="checkbox"
+            checked={visibleRisks.Low}
+            onChange={() => toggleRisk("Low")}
+          />
+          <span className="risk-dot low-dot"></span>
+          Low Risk
+        </label>
+
+        <label className="map-layer-option">
+          <input
+            type="checkbox"
+            checked={visibleRisks.Moderate}
+            onChange={() => toggleRisk("Moderate")}
+          />
+          <span className="risk-dot moderate-dot"></span>
+          Moderate Risk
+        </label>
+
+        <label className="map-layer-option">
+          <input
+            type="checkbox"
+            checked={visibleRisks.High}
+            onChange={() => toggleRisk("High")}
+          />
+          <span className="risk-dot high-dot"></span>
+          High Risk
+        </label>
+
         <div className="map-panel-divider"></div>
-        <label className="map-layer-option heatmap-option"><input type="checkbox" checked={showHeatmap} onChange={(event) => setShowHeatmap(event.target.checked)} /><span>🌡️</span>Heatmap Overlay</label>
+
+        <label className="map-layer-option heatmap-option">
+          <input
+            type="checkbox"
+            checked={showHeatmap}
+            onChange={(event) =>
+              setShowHeatmap(event.target.checked)
+            }
+          />
+          <span>🌡️</span>
+          Heatmap Overlay
+        </label>
       </div>
 
+      {/* Existing MapLibre and Deck.gl map */}
       <div className="farm-map-container">
         <DeckGL
           viewState={viewState}
           controller={true}
           layers={layers}
-          onViewStateChange={({ viewState: nextViewState }) => setViewState(nextViewState)}
+          onViewStateChange={({ viewState: nextViewState }) =>
+            setViewState(nextViewState)
+          }
           onClick={handleMapClick}
-          getCursor={({ isHovering }) => isHovering ? "pointer" : "grab"}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+          getCursor={({ isHovering }) =>
+            isHovering ? "pointer" : "grab"
+          }
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+          }}
         >
           <Map
             mapStyle={DARK_MAP_STYLE}
             reuseMaps
-            style={{ width: "100%", height: "100%" }}
+            style={{
+              width: "100%",
+              height: "100%",
+            }}
             attributionControl
           />
         </DeckGL>
 
+        {/* Existing zoom and reset controls */}
         <div className="map-controls">
-          <button type="button" onClick={zoomIn} title="Zoom In" aria-label="Zoom in">+</button>
-          <button type="button" onClick={zoomOut} title="Zoom Out" aria-label="Zoom out">−</button>
-          <button type="button" onClick={resetView} title="Reset Map View" aria-label="Reset map view">⌂</button>
+          <button
+            type="button"
+            onClick={zoomIn}
+            title="Zoom In"
+            aria-label="Zoom in"
+          >
+            +
+          </button>
+
+          <button
+            type="button"
+            onClick={zoomOut}
+            title="Zoom Out"
+            aria-label="Zoom out"
+          >
+            −
+          </button>
+
+          <button
+            type="button"
+            onClick={resetView}
+            title="Reset Map View"
+            aria-label="Reset map view"
+          >
+            ⌂
+          </button>
         </div>
-        <div className="map-coordinates">Zoom: {viewState.zoom.toFixed(1)}x</div>
-        {showHeatmap && <div className="heatmap-label">Sample Heatmap · Illustrative Only</div>}
+
+        <div className="map-coordinates">
+          Zoom: {viewState.zoom.toFixed(1)}x
+        </div>
+
+        {showHeatmap && (
+          <div className="heatmap-label">
+            Heatmap Overlay · Illustrative Data
+          </div>
+        )}
+
+        {/* Existing selected farm information panel */}
         {selectedFarm && (
           <div className="farm-info-panel">
-            <button type="button" className="farm-info-close" onClick={() => setSelectedFarm(null)} title="Close farm information" aria-label="Close farm information">×</button>
+            <button
+              type="button"
+              className="farm-info-close"
+              onClick={() => setSelectedFarm(null)}
+              title="Close farm information"
+              aria-label="Close farm information"
+            >
+              ×
+            </button>
+
             <span className="section-tag">SELECTED FARM</span>
+
             <h4>{selectedFarm.name}</h4>
-            <p><strong>Risk Level:</strong> <span className={`risk-text ${selectedFarm.risk.toLowerCase()}`}>{selectedFarm.risk}</span></p>
-            <p><strong>Longitude:</strong> {selectedFarm.coordinates[0].toFixed(4)}</p>
-            <p><strong>Latitude:</strong> {selectedFarm.coordinates[1].toFixed(4)}</p>
-            <p className="farm-info-note">Illustrative sample farm information.</p>
+
+            <p>
+              <strong>Risk Level:</strong>{" "}
+              <span
+                className={`risk-text ${selectedFarm.risk.toLowerCase()}`}
+              >
+                {selectedFarm.risk}
+              </span>
+            </p>
+
+            <p>
+              <strong>Longitude:</strong>{" "}
+              {selectedFarm.coordinates[0].toFixed(4)}
+            </p>
+
+            <p>
+              <strong>Latitude:</strong>{" "}
+              {selectedFarm.coordinates[1].toFixed(4)}
+            </p>
+
+            <p className="farm-info-note">
+              Farm information from backend illustrative records.
+            </p>
           </div>
         )}
       </div>
 
+      {/* Existing risk legend */}
       <div className="map-legend day8-map-legend">
-        <span><i className="legend-dot low-dot"></i>Low Risk</span>
-        <span><i className="legend-dot moderate-dot"></i>Moderate Risk</span>
-        <span><i className="legend-dot high-dot"></i>High Risk</span>
+        <span>
+          <i className="legend-dot low-dot"></i>
+          Low Risk
+        </span>
+
+        <span>
+          <i className="legend-dot moderate-dot"></i>
+          Moderate Risk
+        </span>
+
+        <span>
+          <i className="legend-dot high-dot"></i>
+          High Risk
+        </span>
       </div>
-      <p className="sample-data-warning">Note: Farm locations, risk levels and heatmap use illustrative sample data. They do not represent actual disease predictions.</p>
+
+      <p className="sample-data-warning">
+        Farm locations and risk levels are illustrative backend
+        records, not actual disease predictions.
+      </p>
     </div>
   );
 }
