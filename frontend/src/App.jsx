@@ -148,6 +148,12 @@ function App() {
   const [apiSummary, setApiSummary] = useState(null);
   const [apiLoading, setApiLoading] = useState(true);
   const [apiError, setApiError] = useState("");
+  // Day 14: Analytics API states
+  const [apiAnalyticsRecords, setApiAnalyticsRecords] = useState([]);
+  // Overall risk distribution data (without filters)
+  const [apiAllAnalyticsRecords, setApiAllAnalyticsRecords] = useState([]);
+  const [apiAnalyticsLoading, setApiAnalyticsLoading] = useState(false);
+  const [apiAnalyticsError, setApiAnalyticsError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -185,6 +191,68 @@ function App() {
       isMounted = false;
     };
   }, []);
+  // Day 14: Fetch analytics records from backend
+useEffect(() => {
+  let isMounted = true;
+
+  const loadAnalytics = async () => {
+    try {
+      setApiAnalyticsLoading(true);
+      setApiAnalyticsError("");
+
+      const response = await api.analytics({
+        crop: selectedCrop,
+        risk: selectedRisk,
+      });
+
+      if (isMounted) {
+        setApiAnalyticsRecords(
+          Array.isArray(response.records) ? response.records : []
+        );
+        console.log("Analytics API Response:", response);
+      }
+    } catch (error) {
+      if (isMounted) {
+        setApiAnalyticsError(error.message);
+        console.error("Analytics API Error:", error);
+      }
+    } finally {
+      if (isMounted) {
+        setApiAnalyticsLoading(false);
+      }
+    }
+  };
+
+  loadAnalytics();
+
+  return () => {
+    isMounted = false;
+  };
+}, [selectedCrop, selectedRisk]);
+  // Fetch all analytics records for overall risk distribution
+useEffect(() => {
+  let isMounted = true;
+
+  const loadAllAnalytics = async () => {
+    try {
+      const response = await api.analytics({});
+
+      if (isMounted) {
+        setApiAllAnalyticsRecords(
+          Array.isArray(response.records) ? response.records : []
+        );
+      }
+    } catch (error) {
+      console.error("Overall Analytics API Error:", error);
+    }
+  };
+
+  loadAllAnalytics();
+
+  return () => {
+    isMounted = false;
+  };
+}, []);
   const [selectedTimelineIndex, setSelectedTimelineIndex] = useState(0);
 
   const navigation = ["Overview", "Crop Monitoring", "Analytics", "Disease Details", "Reports"];
@@ -225,13 +293,13 @@ function App() {
   ];
 
 
-  const filteredRecords = analyticsRecords.filter((record) => {
-    const cropMatches = selectedCrop === "All" || record.crop === selectedCrop;
-    const riskMatches = selectedRisk === "All" || record.risk === selectedRisk;
-    return cropMatches && riskMatches;
-  });
+  const filteredRecords = apiAnalyticsRecords;
+
+  // Risk Level Distribution always uses the complete, unfiltered API dataset.
   const riskCategories = ["Low", "Moderate", "High"];
-  const riskCounts = riskCategories.map((risk) => filteredRecords.filter((record) => record.risk === risk).length);
+  const riskCounts = riskCategories.map((risk) =>
+    apiAllAnalyticsRecords.filter((record) => record.risk === risk).length
+  );
   const cropCategories = ["Wheat", "Rice", "Maize", "Cotton"];
   const cropAverages = cropCategories.map((crop) => {
     const cropRecords = filteredRecords.filter((record) => record.crop === crop);
@@ -641,18 +709,25 @@ function App() {
                 </div>
 
                 <p className="day10-result-count">
-                  Showing {filteredRecords.length} of{" "}
-                  {analyticsRecords.length} sample records
-                </p>
+  {apiAnalyticsLoading
+    ? "Loading analytics records..."
+    : `Showing ${filteredRecords.length} records from backend`}
+</p>
+
+{apiAnalyticsError && (
+  <p className="sample-note">
+    Analytics API Error: {apiAnalyticsError}
+  </p>
+)}
               </div>
 
               {/* Plotly Charts */}
-              {filteredRecords.length > 0 ? (
+              {!apiAnalyticsLoading && filteredRecords.length > 0 ? (
                 <div className="day10-chart-grid">
                   <div className="day10-chart-card">
                     <h4>Risk Level Distribution</h4>
                     <p className="day10-chart-subtitle">
-                      Distribution of filtered farm records
+                      Overall distribution of all farm records
                     </p>
 
                     <Plot
