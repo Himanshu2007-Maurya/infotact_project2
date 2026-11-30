@@ -38,6 +38,10 @@ function FarmMap() {
   });
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [selectedFarm, setSelectedFarm] = useState(null);
+  // Day 15: Prediction API states
+  const [predictionLoading, setPredictionLoading] = useState(false);
+  const [predictionResult, setPredictionResult] = useState(null);
+  const [predictionError, setPredictionError] = useState("");
 
   // Backend API states
   const [farmLocations, setFarmLocations] = useState([]);
@@ -105,6 +109,36 @@ function FarmMap() {
       setSelectedFarm(null);
     }
   };
+  // Day 15: Run prediction for the selected farm
+const runFarmPrediction = async () => {
+  if (!selectedFarm) return;
+
+  try {
+    setPredictionLoading(true);
+    setPredictionError("");
+    setPredictionResult(null);
+
+    const response = await api.createPrediction({
+      farm_id: String(selectedFarm.id || selectedFarm.name),
+      input_type: "hyperspectral_patch",
+      note: "Prediction requested from TerraSpectra FarmMap",
+    });
+
+    setPredictionResult(response);
+  } catch (error) {
+    console.error("Prediction API Error:", error);
+
+    const errorDetails = error.payload?.detail;
+
+    setPredictionError(
+      errorDetails?.message || error.message || "Prediction request failed."
+    );
+
+    setPredictionResult(errorDetails || null);
+  } finally {
+    setPredictionLoading(false);
+  }
+};
 
   // Deck.gl map layers
   const layers = useMemo(() => {
@@ -326,6 +360,15 @@ function FarmMap() {
             </button>
 
             <span className="section-tag">SELECTED FARM</span>
+            <div className="prediction-action">
+  <button
+    type="button"
+    onClick={runFarmPrediction}
+    disabled={predictionLoading}
+  >
+    {predictionLoading ? "Checking..." : "Run Prediction"}
+  </button>
+</div>
 
             <h4>{selectedFarm.name}</h4>
 
@@ -351,6 +394,36 @@ function FarmMap() {
             <p className="farm-info-note">
               Farm information from backend illustrative records.
             </p>
+            {/* Day 15: Prediction API result */}
+{predictionError && (
+  <div className="prediction-status">
+    <strong>Prediction Unavailable</strong>
+    <p>{predictionError}</p>
+
+    {predictionResult?.code && (
+      <p>
+        <strong>Error Code:</strong> {predictionResult.code}
+      </p>
+    )}
+
+    {predictionResult?.next_step && (
+      <p>
+        <strong>Next Step:</strong> {predictionResult.next_step}
+      </p>
+    )}
+  </div>
+)}
+
+{predictionResult && !predictionError && (
+  <div className="prediction-status">
+    <strong>Prediction API Response</strong>
+    <p>{predictionResult.message}</p>
+    <p>
+      <strong>Model Status:</strong>{" "}
+      {predictionResult.model_status}
+    </p>
+  </div>
+)}
           </div>
         )}
       </div>
