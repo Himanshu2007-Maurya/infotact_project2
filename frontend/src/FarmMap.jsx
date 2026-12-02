@@ -1,4 +1,4 @@
-
+import { calculateAcreageSummary } from "./utils/acreage";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./services/api";
 import DeckGL from "@deck.gl/react";
@@ -97,6 +97,16 @@ function FarmMap() {
       farmLocations.filter((farm) => visibleRisks[farm.risk]),
     [farmLocations, visibleRisks]
   );
+    // Day 16: Calculate acreage and risk-wise area summaries
+  const acreageSummary = useMemo(
+    () => calculateAcreageSummary(farmLocations),
+    [farmLocations]
+  );
+
+  const formatAcres = (value) =>
+    Number(value || 0).toLocaleString("en-IN", {
+      maximumFractionDigits: 2,
+    });
 
   // Risk filter controls
   const toggleRisk = (risk) => {
@@ -222,6 +232,86 @@ const runFarmPrediction = async () => {
           No farm locations available from the backend.
         </p>
       )}
+            {/* Day 16: Acreage and risk-wise area summary */}
+      <section
+        className="acreage-summary-section"
+        style={{
+          margin: "20px 0",
+          padding: "18px",
+          borderRadius: "14px",
+          background: "rgba(20, 35, 30, 0.75)",
+          border: "1px solid rgba(255,255,255,0.12)",
+        }}
+      >
+        <div style={{ marginBottom: "16px" }}>
+          <h3 style={{ margin: "0 0 6px" }}>
+            Farm Acreage & Risk Summary
+          </h3>
+
+          <p style={{ margin: 0, fontSize: "13px", opacity: 0.75 }}>
+            Area calculations from available farm acreage or spatial geometry.
+          </p>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+            gap: "12px",
+          }}
+        >
+          <div className="acreage-summary-card">
+            <span>Total Known Area</span>
+            <strong>{formatAcres(acreageSummary.totalAcres)} acres</strong>
+          </div>
+
+          <div className="acreage-summary-card">
+            <span>Low Risk Area</span>
+            <strong>{formatAcres(acreageSummary.risk.Low.acres)} acres</strong>
+            <small>{acreageSummary.risk.Low.percentage.toFixed(1)}%</small>
+          </div>
+
+          <div className="acreage-summary-card">
+            <span>Moderate Risk Area</span>
+            <strong>
+              {formatAcres(acreageSummary.risk.Moderate.acres)} acres
+            </strong>
+            <small>
+              {acreageSummary.risk.Moderate.percentage.toFixed(1)}%
+            </small>
+          </div>
+
+          <div className="acreage-summary-card">
+            <span>High Risk Area</span>
+            <strong>{formatAcres(acreageSummary.risk.High.acres)} acres</strong>
+            <small>{acreageSummary.risk.High.percentage.toFixed(1)}%</small>
+          </div>
+        </div>
+
+        <p style={{ margin: "14px 0 0", fontSize: "12px", opacity: 0.8 }}>
+          Farms with known area: {acreageSummary.knownAreaFarms}
+          {" · "}
+          Farms with unavailable area: {acreageSummary.unknownAreaFarms}
+        </p>
+
+        {acreageSummary.dataStatus === "illustrative" && (
+          <p className="sample-data-warning">
+            These acreage figures use illustrative data, not verified field measurements.
+          </p>
+        )}
+
+        {acreageSummary.dataStatus === "unavailable" && (
+          <p className="sample-data-warning">
+            Acreage data unavailable. Actual farm area or valid polygon geometry is required.
+          </p>
+        )}
+
+        {acreageSummary.dataStatus === "mixed" && (
+          <p className="sample-data-warning">
+            Summary contains both illustrative and non-illustrative records.
+          </p>
+        )}
+      </section>
 
       {/* Existing map layer controls */}
       <div className="map-layer-panel">

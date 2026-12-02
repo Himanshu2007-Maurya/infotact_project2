@@ -1821,4 +1821,29 @@ footer { color:#789181; text-align:center; }
 @media (max-width:900px) { .sidebar { width:220px; min-width:220px; } .day9-chart-grid,.day10-chart-grid { grid-template-columns:1fr; } }
 @media (max-width:700px) { .app-layout { display:block; } .sidebar { position:relative; display:block; width:100%; min-width:0; height:auto; padding:13px 14px; } .brand { margin:0 0 12px; } .brand h2 { font-size:16px; } .nav-label,.sidebar-footer { display:none; } .sidebar nav { display:flex; gap:7px; overflow-x:auto; padding-bottom:2px; } .nav-item,.nav-item:not(.active) { display:flex; flex:0 0 auto; width:auto; min-height:39px; padding:9px 11px; font-size:11px; } .nav-dot { width:6px; height:6px; } .main-content { padding:17px 13px 28px; } .welcome-section { min-height:280px; margin-top:18px; padding:25px 20px; background-position:58% center; } .welcome-section h2 { font-size:32px; } .visual-strip { grid-template-columns:1fr 1fr; gap:10px; } .visual-tile-wide { grid-column:1/-1; } .visual-tile { min-height:125px; } .farm-map-container { height:440px; } .reports-grid { grid-template-columns:1fr 1fr; } .page-intro { min-height:170px; padding:24px 19px; } }
 @media (max-width:480px) { .visual-strip { grid-template-columns:1fr; } .visual-tile-wide { grid-column:auto; } .reports-grid { grid-template-columns:1fr 1fr; gap:9px; } .report-stat { min-height:120px; padding:14px; } .report-stat strong { font-size:25px; } .farm-map-container { height:420px; } .farm-info-panel { width:170px !important; padding:10px !important; } .map-controls { top:10px; right:10px; } .map-controls button { width:34px !important; height:34px !important; } }
+/* Day 16: Farm acreage summary cards */
+.acreage-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  min-height: 90px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
 
+.acreage-summary-card span {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.acreage-summary-card strong {
+  font-size: 19px;
+  color: #f1f5f9;
+}
+
+.acreage-summary-card small {
+  font-size: 12px;
+  opacity: 0.75;
+}
